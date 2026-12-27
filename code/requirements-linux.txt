@@ -1,0 +1,54 @@
+# Linux GPU pins for the Experiment 3 run.
+--extra-index-url https://download.pytorch.org/whl/cu126
+
+# --- model / deep learning -------------------------------------------------
+torch==2.8.0+cu126
+transformers==5.1.0
+
+# --- simulation / robot ----------------------------------------------------
+mujoco==3.10.0
+
+# --- numerics / dataset ----------------------------------------------------
+numpy==2.1.3
+h5py==3.12.1
+
+# --- imaging / video -------------------------------------------------------
+# pillow: image tensors in training/downstream_dataset.py
+# imageio + imageio-ffmpeg: rollout_recorder.py writes and re-reads H.264 mp4
+# opencv-python-headless: only read for its version string in
+#   benchmark/rollout_video_preview.py, but that import is unconditional
+pillow==11.1.0
+imageio==2.37.0
+imageio-ffmpeg==0.6.0
+opencv-python-headless==4.13.0.92
+
+# --- plotting / progress / config -----------------------------------------
+# matplotlib: only used by minivla/action_diagnostics.py
+matplotlib==3.10.0
+tqdm==4.67.1
+PyYAML==6.0.2
+
+# --- tests -----------------------------------------------------------------
+# pytest: tests/test_downstream_dataset.py
+pytest==8.3.4
+
+# --- transitive pins that change results or supply native code -------------
+# These are not imported directly, but the versions above resolve to them and
+# they are load-bearing here: tokenizers fixes how instructions are split into
+# ids (which changes the trained policy), glfw/pyopengl select MuJoCo's OpenGL
+# backend, and imageio's FFMPEG plugin comes from imageio-ffmpeg.
+tokenizers==0.22.1
+safetensors==0.7.0
+huggingface-hub==1.7.1
+regex==2024.11.6
+packaging==24.2
+glfw==2.10.2
+PyOpenGL==3.1.10
+absl-py==2.3.1
+etils==1.14.0
+
+# Everything else arrives automatically as a dependency of the pins above and
+# is not pinned on purpose: filelock, typing-extensions, sympy, networkx,
+# jinja2, fsspec, setuptools, typer-slim (transformers), contourpy, cycler,
+# fonttools, kiwisolver, pyparsing, python-dateutil (matplotlib), colorama,
+# iniconfig, pluggy (pytest).
