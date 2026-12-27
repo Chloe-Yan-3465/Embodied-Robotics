@@ -1,0 +1,7 @@
+mujoco>=3.2
+numpy>=1.26
+pytest>=8
+imageio>=2.34
+imageio-ffmpeg>=0.5
+#when it occurs a environment problem, try:
+#python -m pip install --upgrade cffi pycparser glfw

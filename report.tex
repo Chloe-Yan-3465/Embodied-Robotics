@@ -1,0 +1,285 @@
+\documentclass[UTF8,12pt,a4paper]{ctexart}
+
+% 报告信息
+\newcommand{\ReportCourse}{具身机器人}
+\newcommand{\ReportNumber}{实验一}
+\newcommand{\ReportTitle}{Franka Panda 机械臂运动学与方块堆叠}
+\newcommand{\ReportDate}{2026年12月7日}
+
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.6cm,right=2.6cm,headheight=15pt]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\graphicspath{{images/}}
+\hypersetup{pdftitle={具身机器人实验一报告},pdfsubject={Franka Panda 机械臂运动学与方块堆叠}}
+
+% ===== 正文与标题 =====
+\zihao{-4}
+\linespread{1.35}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.15em}
+\setlist{leftmargin=2.3em,itemsep=0.15em,topsep=0.25em}
+
+\ctexset{
+  section={
+    format=\centering\heiti\zihao{3},
+    beforeskip=1.8ex plus .5ex minus .2ex,
+    afterskip=1.4ex plus .3ex
+  },
+  subsection={
+    format=\heiti\zihao{4},
+    beforeskip=1.5ex plus .4ex minus .2ex,
+    afterskip=0.9ex plus .2ex
+  },
+  subsubsection={
+    format=\heiti\zihao{-4},
+    beforeskip=1.2ex plus .3ex minus .2ex,
+    afterskip=0.6ex plus .2ex
+  }
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\rightmark}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\quad #1}}
+
+% ===== 图表与代码 =====
+\captionsetup{font=small,labelsep=quad}
+\definecolor{codebg}{RGB}{247,247,247}
+\definecolor{codeborder}{RGB}{205,205,205}
+\definecolor{codekw}{RGB}{0,0,210}
+\definecolor{codecomment}{RGB}{45,125,45}
+\definecolor{codestring}{RGB}{205,0,0}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{codekw},
+  commentstyle=\color{codecomment},
+  stringstyle=\color{codestring},
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeborder},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=9pt,
+  xleftmargin=2em,
+  framexleftmargin=1.6em,
+  aboveskip=0.8em,
+  belowskip=0.8em,
+  captionpos=b
+}
+
+\begin{document}
+
+\begin{center}
+  {\heiti\zihao{2}《\ReportCourse》\ReportNumber 报告\par}
+  \vspace{0.25em}
+  {\songti\zihao{3}\ReportTitle\par}
+  \vspace{0.55em}
+  \vspace{0.2em}
+\end{center}
+
+\section{实验目标}
+
+补全项目中的正运动学函数 \texttt{forward} 和逆运动学函数 \texttt{solve}，掌握连杆坐标变换、冗余关节及关节限位，并在 MuJoCo 中验证运动学解能否完成抓取和堆叠。
+
+\section{实验任务}
+
+控制七自由度 Franka Emika Panda，将随机放置的两块绿色方块叠放到黄色框内，叠放顺序不限。夹爪释放并撤离后，在连续 \(0.60\,\mathrm{s}\) 的仿真观测窗内，两块方块的完整俯视投影须始终位于边长 \(7\,\mathrm{cm}\) 的框内，且中心高度差至少为 \(3\,\mathrm{cm}\)。课程使用种子 \(1\) 至 \(100\) 验收，成功率达到 \(90\%\) 即拿满成功率分项。
+
+\section{实验环境}
+
+\begin{table}[H]
+  \centering
+  \caption{仿真环境与默认评测配置}
+  \label{tab:environment}
+  \small
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabularx}{0.94\textwidth}{>{\bfseries}p{3.15cm}X}
+    \toprule
+    项目 & 配置 \\
+    \midrule
+    操作系统与依赖 & Windows，Python 3.10.20，MuJoCo 3.17.0，NumPy 2.2.6 \\
+    机械臂与场景 & MuJoCo Menagerie Panda 模型与课程堆叠场景 \\
+    仿真步长 & \(0.002\,\mathrm{s}\)，稳定观测窗包含 \(300\) 个仿真步 \\
+    方块初始位置 & 边长 \(0.040\,\mathrm{m}\)。在 \(x\in[0.340,0.520]\)、\(y\in[-0.200,-0.060]\) 的桌面区域随机采样，两方块水平中心间距至少为 \(0.070\,\mathrm{m}\) \\
+    目标框 & 框心 \((0.500,\,0.170)\,\mathrm{m}\)，内半宽 \(0.035\,\mathrm{m}\) \\
+    默认评测 & 场景逐次重置，共 \(100\) 次，结果写入 \texttt{results.json} \\
+    复现命令 & \texttt{.\textbackslash.venv\textbackslash Scripts\textbackslash python.exe -m pytest -q}\newline
+               \texttt{.\textbackslash.venv\textbackslash Scripts\textbackslash python.exe run\_experiment.py} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{训练配置}
+
+训练配置不适用。本实验采用解析运动学与关节位置伺服生成控制指令，运行参数见表~\ref{tab:environment}。
+
+\clearpage
+\section{算法与控制流程}
+
+\subsection{正运动学}
+
+对输入关节角 \(q=(q_1,\ldots,q_7)\)，采用模型定义的父坐标系平移 \(d_i\) 和固定 \(X\) 轴旋转 \(\alpha_i\)，再绕当前关节的局部 \(Z\) 轴转动 \(q_i\)。将七级齐次变换依序相乘，即可求得第七关节坐标系相对于基座的位姿。
+\[
+ T_i(q_i)=
+ \begin{bmatrix}
+   R_x(\alpha_i)R_z(q_i) & d_i\\
+   0_{1\times3} & 1
+ \end{bmatrix},
+ \qquad
+ {}^0T_7=T_1T_2\cdots T_7 .
+\]
+第四、七级变换的平移列分别给出肘部和腕部原点。计算工具中心点（TCP）时，在腕部坐标系下施加末级固定变换。夹爪相对腕部绕 \(Z\) 轴转动 \(-45^\circ\)，手部和 TCP 的轴向偏移分别为 \(0.107\,\mathrm{m}\) 和 \(0.1034\,\mathrm{m}\)，合计 \(0.2104\,\mathrm{m}\)。
+
+\subsection{解析逆运动学与选解}
+
+给定工具目标位置和旋转矩阵，先验证输入维数、数值有限性以及旋转矩阵的正交性和行列式。Panda 有七个关节，末端位姿有六个自由度。实现以 \(q_7\) 为冗余参数，在关节限位内部均匀采样 \(241\) 个值，并在参考姿态的 \(q_7\) 合法时补试该值。每次固定 \(q_7\) 后，由项目提供的解析分支函数求解 \(q_1\) 至 \(q_6\)。
+
+对满足限位的候选解用正运动学回代，工具位置的欧氏误差须不超过 \(10^{-6}\,\mathrm{m}\)，旋转矩阵各元素的绝对偏差须不超过 \(10^{-6}\)。设第 \(i\) 个关节的限位区间宽度为 \(s_i\)，区间中点为 \(c_i\)，参考角为 \(q_i^{\mathrm{ref}}\)，则选取通过回代且代价最小的解。
+\[
+ J(q)=
+ \sum_{i=1}^{7}
+ \left(\frac{q_i-q_i^{\mathrm{ref}}}{s_i}\right)^2
+ + 0.01\sum_{i=1}^{7}
+ \left(\frac{2(q_i-c_i)}{s_i}\right)^8 .
+\]
+第一项使选解靠近参考姿态，第二项在靠近关节极限时增大。执行连续路点时，参考姿态取上一段的关节指令。若有限采样内没有合格分支，函数报告 \texttt{IKError}。
+
+\subsection{抓取、放置与稳定检查}
+
+控制器采用固定的朝下抓取姿态。对每段运动，用逆解得到目标关节角，再以 \(10u^3-15u^4+6u^5\) 作关节空间插值，其中 \(u\) 为该段归一化时间。夹持由指尖接触、闭合指令和摩擦共同实现。第二块放置点比第一块高一个方块边长。
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=6mm,
+    phase/.style={draw=black!45,rounded corners=2pt,fill=black!4,
+      minimum width=24mm,minimum height=8mm,inner xsep=3pt,font=\small},
+    edge/.style={-{Latex[length=2mm]},draw=black!65}
+  ]
+    \node[phase] (reset) {重置场景};
+    \node[phase,right=of reset] (pick) {下降夹取};
+    \node[phase,right=of pick] (carry) {抬升搬运};
+    \node[phase,right=of carry] (release) {释放撤离};
+    \node[phase,right=of release] (check) {逐步检查};
+    \draw[edge] (reset) -- (pick);
+    \draw[edge] (pick) -- (carry);
+    \draw[edge] (carry) -- (release);
+    \draw[edge] (release) -- (check);
+    \draw[edge] (release.south) -- ++(0,-5mm) -| (pick.south)
+      node[pos=.25,below,font=\footnotesize] {搬运第二块};
+  \end{tikzpicture}
+  \caption{单次试验的抓取、堆叠与验收流程}
+  \label{fig:flow}
+\end{figure}
+
+\clearpage
+\section{训练与实验结果}
+
+训练结果不适用。项目自带的五项测试全部通过，覆盖工作空间目标的逆解回代、朝下姿态、MuJoCo 模型对照、方块自由接触和堆叠判定。另取二十组关节角核对 TCP 位姿及肘、腕原点，再执行逆解回代，均通过。关节角数量错误、非有限关节角、位置维数错误、反射矩阵及不可达目标也触发了预期异常。
+
+\begin{table}[H]
+  \centering
+  \caption{默认种子 \(1\) 至 \(100\) 的堆叠评测结果}
+  \label{tab:results}
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabularx}{0.94\textwidth}{Xl}
+    \toprule
+    指标 & 实测结果 \\
+    \midrule
+    成功次数与成功率 & \(100/100\)，\(100.0\%\) \\
+    结束时投影余量（最小／平均／最大） & \(8.83/12.43/13.60\,\mathrm{mm}\) \\
+    结束时两方块中心高度差（范围） & \(39.967\) 至 \(39.981\,\mathrm{mm}\) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+表~\ref{tab:results} 的几何量取自每次观测结束时的记录，试次是否通过由整个观测窗的逐步检查决定。图~\ref{fig:stacking} 展示同一次演示从初始摆放到两块方块叠放完成的过程。
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.465\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{demo.mp4_20261207_190103.764.jpg}\par
+    {\small (a) 初始场景}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.465\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{demo.mp4_20261207_190109.263.jpg}\par
+    {\small (b) 提起并搬运第一块}
+  \end{minipage}
+
+  \vspace{0.5em}
+  \begin{minipage}[t]{0.465\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{demo.mp4_20261207_190116.386.jpg}\par
+    {\small (c) 第一块入框，夹取第二块}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.465\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{demo.mp4_20261207_190120.099.jpg}\par
+    {\small (d) 夹爪撤离，完成堆叠}
+  \end{minipage}
+  \caption{MuJoCo 中的方块堆叠过程}
+  \label{fig:stacking}
+\end{figure}
+
+\clearpage
+\section{失败分析}
+
+\subsection{边界试次分析}
+
+默认评测中未出现失败。种子 \(52\) 在试验结束时最接近边框，投影余量约为 \(8.83\,\mathrm{mm}\)，中心高度差约为 \(39.97\,\mathrm{mm}\)，比阈值高约 \(9.97\,\mathrm{mm}\)。该试次在整个稳定窗口内通过了逐步检查。
+
+计算投影余量时，将方块姿态计入其 \(X\)、\(Y\) 方向的投影半宽。设第 \(i\) 块方块的中心为 \(p_i\)，旋转矩阵为 \(R_i\)，框心为 \(p^*\)，则整组方块到边界的最小余量为
+\[
+ m=\min_{\substack{i\in\{0,1\}\\ k\in\{x,y\}}}
+ \left[\,0.035-\lvert p_{i,k}-p_k^*\rvert
+             -0.020\sum_{j=1}^3 \lvert (R_i)_{kj}\rvert\,\right] .
+\]
+若 \(m<0\)，方块的完整投影已越界，此时方块中心仍可能处于框内。
+
+\subsection{潜在失效与诊断}
+
+\begin{table}[H]
+  \centering
+  \caption{潜在失效的诊断依据}
+  \label{tab:failure}
+  \small
+  \renewcommand{\arraystretch}{1.10}
+  \begin{tabularx}{0.96\textwidth}{p{3.0cm}X X}
+    \toprule
+    失效情形 & 可观测信号 & 排查位置 \\
+    \midrule
+    方块投影越界 & 稳定窗内某步的余量为负 & 检查释放点、方块转动和滑移 \\
+    抓取滑移或掉落 & 方块脱离夹爪，或高度差低于阈值 & 用录像定位阶段，检查仿真接触 \\
+    路点未求得逆解 & 求解器报告 \texttt{IKError} & 检查目标位姿、限位与 \(q_7\) 采样 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+结论适用于课程场景和固定种子。段间运动与夹持依赖插值、接触和摩擦。对于其他目标，有限的 \(q_7\) 采样可能错过很窄的可行区间。
+
+\section{实验总结}
+
+本实验用正运动学链核对解析逆解，再通过参考姿态和限位筛选关节指令。运动学回代验证路点位姿，MuJoCo 物理仿真检验抓取、释放和堆叠。默认配置下完成了全部 \(100\) 次堆叠任务。
+
+\end{document}
