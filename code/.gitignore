@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# Training outputs
+checkpoints/
+outputs/
+logs/
+wandb/
+runs/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Datasets
+datasets/
+data/
+
+# System files
+.DS_Store
+.vscode/

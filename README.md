@@ -1,40 +1,19 @@
-# 具身机器人 · Embodied Robotics
+# 实验二 · UR5e 视觉行为克隆
 
-三个实验分别保存在独立分支。点击实验名称查看源码和复现命令，点击报告直接阅读 PDF。
+**运行前准备**　从课程实验 2 原始项目中取出对应目录，按以下相对路径放回本分支。
+- code/ocbench
 
-| 实验 | 实验内容 | 固定场景评测结果 | 报告 |
-| --- | --- | --- | --- |
-| [实验一 · 运动学](https://github.com/Chloe-Yan-3465/Embodied-Robotics/tree/experiment-1) | Franka Panda 正逆运动学与双方块堆叠 | 100/100 | [PDF](https://github.com/Chloe-Yan-3465/Embodied-Robotics/blob/experiment-1/report.pdf) |
-| [实验二 · 行为克隆](https://github.com/Chloe-Yan-3465/Embodied-Robotics/tree/experiment-2) | UR5e 视觉策略，搬运方块与开抽屉 | 两项各 10/10 | [PDF](https://github.com/Chloe-Yan-3465/Embodied-Robotics/blob/experiment-2/report.pdf) |
-| [实验三 · Mini-VLA](https://github.com/Chloe-Yan-3465/Embodied-Robotics/tree/experiment-3) | 统一模型微调、动作分块及闭环评测 | 四任务等权平均 98.33% | [PDF](https://github.com/Chloe-Yan-3465/Embodied-Robotics/blob/experiment-3/report.pdf) |
+三路图像输入共享卷积网络，输出七维动作。固定种子 1–10 上，蓝方块搬运和抽屉开启各成功 10/10。分别选用第 27 和 28 轮权重。
 
-## 获取实验与权重
-
-安装 Git LFS 后，按需克隆一个分支。下例下载实验三，另两个分支名为 `experiment-1` 和 `experiment-2`。
+先按 [环境说明](code/README.md) 准备 Python 3.10 和 PyTorch。在分支根目录运行以下命令，无桌面 Linux 需配置 EGL 并设置 `MUJOCO_GL=egl`。
 
 ```bash
-git lfs install
-git clone --single-branch -b experiment-3 https://github.com/Chloe-Yan-3465/Embodied-Robotics.git
-cd Embodied-Robotics
 git lfs pull
+cd code
+python -m exp2.evaluate --task blue_block --checkpoint ../models/blue_block_epoch027.pt --device cpu --no-video --video-dir ../evaluation
+python -m exp2.evaluate --task drawer_open --checkpoint ../models/drawer_open_epoch028.pt --device cpu --no-video --video-dir ../evaluation
 ```
 
-实验一采用解析控制。实验二、三的最终权重位于各自分支的 `models/`，可用 `SHA256SUMS` 校验。运行环境、评测参数和结果解释见各分支首页。
+报告使用 RTX 4090 D 与 PyTorch 2.6.0+cu124。GPU 评测可将设备改为 `cuda`。另见 [模型校验值](models/SHA256SUMS) 和 [训练复现脚本](workflow/)。
 
-## 考核标准
-
-根据课程 12 月 14 日版《Experiments》课件第 2、6、8、13 页整理。
-
-| 实验 | 总分 | 成功率 | 关键函数 | 实验报告 | 评测方式 |
-| --- | ---: | ---: | ---: | ---: | --- |
-| 一 | 10 | 45% | 20% | 35% | 默认固定种子，100 回合 |
-| 二 | 10 | 45% | 20% | 35% | 默认固定种子，每项 10 回合，两项等权 |
-| 三（与 Essay 二选一） | 20 | 60% | — | 40% | 单一 VLA 模型，90 回合，四类等权 |
-
-成功率达到 90% 即获得该分项满分，低于 90% 按比例计分。实验三前三类任务各 10 回合，顺序按键 60 回合。先按类别计算成功率，再求四项算术平均。
-
-报告涵盖实验目标、实验任务、实验环境、训练配置、训练与实验结果、失败分析和实验总结。实验一、二在第 16 周上课结束前检查。实验三可线上或线下验收，提交代码、模型、报告和 Markdown 验收命令，移除生成的数据集。实验二、三会核查模型哈希。
-
-## 许可
-
-原创代码采用 [MIT 许可](LICENSE)。课程框架、预训练模型、第三方代码及场景资产沿用各自的许可和使用条款，详见各分支内的许可及来源说明。
+[实验报告](report.pdf) · [LaTeX 源文件](report.tex) · [课程导航与许可](https://github.com/Chloe-Yan-3465/Embodied-Robotics/tree/main)

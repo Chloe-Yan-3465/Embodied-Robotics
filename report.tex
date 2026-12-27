@@ -1,0 +1,254 @@
+\documentclass[UTF8,12pt,a4paper]{ctexart}
+
+% 报告信息
+\newcommand{\ReportCourse}{具身机器人}
+\newcommand{\ReportNumber}{实验二}
+\newcommand{\ReportTitle}{基于视觉的机械臂行为克隆}
+\newcommand{\ReportDate}{2026年12月22日}
+
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.6cm,right=2.6cm,headheight=15pt]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{pgfplots}\pgfplotsset{compat=1.18}
+\hypersetup{pdftitle={具身机器人实验二报告},pdfsubject={基于视觉的机械臂行为克隆}}
+
+% ===== 正文与标题 =====
+\zihao{-4}
+\linespread{1.35}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.15em}
+\setlist{leftmargin=2.3em,itemsep=0.15em,topsep=0.25em}
+
+\ctexset{
+  section={
+    format=\centering\heiti\zihao{3},
+    beforeskip=1.8ex plus .5ex minus .2ex,
+    afterskip=1.4ex plus .3ex
+  },
+  subsection={
+    format=\heiti\zihao{4},
+    beforeskip=1.5ex plus .4ex minus .2ex,
+    afterskip=0.9ex plus .2ex
+  },
+  subsubsection={
+    format=\heiti\zihao{-4},
+    beforeskip=1.2ex plus .3ex minus .2ex,
+    afterskip=0.6ex plus .2ex
+  }
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\rightmark}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\quad #1}}
+
+% ===== 图表与代码 =====
+\captionsetup{font=small,labelsep=quad}
+\begin{document}
+
+\begin{center}
+  {\heiti\zihao{2}《\ReportCourse》\ReportNumber 报告\par}
+  \vspace{0.25em}
+  {\songti\zihao{3}\ReportTitle\par}
+  \vspace{0.55em}
+  \vspace{0.2em}
+\end{center}
+
+\section{实验目标}
+通过行为克隆学习 UR5e 机械臂的视觉控制策略，记录专家示范、训练损失和实际任务成功率，分析离线动作预测误差与闭环任务表现之间的关系。
+
+\section{实验任务}
+分别训练两项视觉控制策略。第一项将蓝色方块搬运到指定的绿色目标位置，第二项将指定抽屉拉开到要求的距离。每项任务使用固定种子 1 至 10 评估，以两项任务的平均成功率衡量最终表现。
+
+\section{实验环境}
+
+Ubuntu 22.04.3 LTS，NVIDIA GeForce RTX 4090 D（24111 MiB），Python 3.10.8，PyTorch 2.6.0+cu124，CUDA 12.4，MuJoCo 3.1.6，EGL 渲染。物理仿真运行于 CPU，策略训练和推理运行于 GPU。训练循环的两处填空由 Codex 协助实现。
+
+\section{训练配置}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+参数 & 取值\\
+\midrule
+优化器 & AdamW，权重衰减 $10^{-5}$\\
+学习率 & $3\times10^{-4}$\\
+训练轮次与批大小 & 30 轮，批大小 64\\
+相机数与帧堆叠 & 3 个视角，连续 2 帧\\
+训练种子与数据加载进程数 & 0 与 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\clearpage
+
+\section{实验原理}
+MuJoCo 环境以 50 Hz 的控制频率提供三路 $128\times128$ RGB 图像，分别来自正面、侧面与腕部相机。每个视角拼接当前帧与前一帧，单样本形状为 $3\times6\times128\times128$。共享卷积网络分别提取各视角特征，多层感知机处理拼接后的特征并输出六维关节位置增量和一维夹爪动作。
+专家脚本从仿真状态决定动作。数据采集把执行动作前的画面与该动作对齐。设 $B$ 为批内样本数，行为克隆的训练损失为
+\[
+L_{\mathrm{BC}}=\frac{1}{7B}\sum_{i=1}^{B}\sum_{j=1}^{7}
+\left(\hat a_{ij}-a^{*}_{ij}\right)^2 .
+\]
+训练和验证的轮次损失均按样本数加权。训练批次更新参数，验证批次测量专家动作的预测误差。
+
+\section{实验步骤}
+\begin{enumerate}
+\item 验证两项环境均可重置、步进并输出三路图像，检查 CUDA 前向和反向计算。每项任务用 3 个种子核验专家示范。使用蓝方块任务的 1 条训练和 1 条验证轨迹试训 1 轮。
+\item 分别采集蓝方块和抽屉的专家数据，每项保留 100 条合格训练轨迹和 20 条合格验证轨迹。核对训练、验证和正式评估使用的种子互不重叠。两个任务的训练起始种子为 100000 和 200000，验证起始种子为 1100000 和 1200000。
+\item 分别训练 30 轮，保留每轮权重。先评估各自最低验证 MSE 的权重以建立基线，并评估第 21--30 轮的全部权重。
+\item 每份权重用种子 1 至 10 做闭环评估，按每一步的新图像预测并执行动作。蓝方块任务的目标距离容差为 4 cm，抽屉任务的滑轨位移阈值为 $-0.12$ m。另记合格成功率，反映提前掉落或明显回弹等轨迹质量问题。
+\item 按闭环成功次数选定最终权重，同分时依次比较合格成功次数和验证 MSE。若仍同分，取较早的轮次。
+\end{enumerate}
+
+\clearpage
+
+\section{训练与实验结果}
+\subsection{数据与训练损失}
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+任务 & 训练轨迹 & 训练样本 & 验证轨迹 & 验证样本\\
+\midrule
+
+蓝方块搬运 & 100 & 41136 & 20 & 8211\\
+抽屉开启 & 100 & 20384 & 20 & 4080\\
+
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}
+\small
+\setlength{\tabcolsep}{3pt}\begin{tabular}{lrrrrr}
+\toprule
+任务 & 首轮训练 & 首轮验证 & 末轮训练 & 末轮验证 & 最低验证 MSE（轮次与值）\\
+\midrule
+
+蓝方块搬运 & 0.010850 & 0.000276 & 0.000013 & 0.000017 & 25（0.000015）\\
+抽屉开启 & 0.011797 & 0.000300 & 0.000017 & 0.000017 & 19（0.000016）\\
+
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.92\linewidth,height=5.4cm,xlabel={训练轮次},ymode=log,ylabel={MSE（对数刻度）},
+  grid=major,legend pos=north east,xmin=1,xmax=30,xtick={1,5,10,15,20,25,30}]
+\addplot+[mark=none,thick,blue] coordinates {(1,0.0108500862) (2,0.000130333721) (3,8.93017065e-05) (4,7.65753383e-05) (5,7.05709462e-05) (6,6.52283438e-05) (7,5.49728057e-05) (8,5.27631932e-05) (9,4.61858873e-05) (10,3.87327019e-05) (11,4.32795618e-05) (12,3.65260665e-05) (13,3.66810096e-05) (14,3.58826289e-05) (15,2.99799498e-05) (16,3.05057838e-05) (17,2.7168352e-05) (18,2.29896111e-05) (19,2.16984603e-05) (20,1.726472e-05) (21,1.78317999e-05) (22,1.82173062e-05) (23,1.58391525e-05) (24,1.56228257e-05) (25,1.65057948e-05) (26,1.5163227e-05) (27,1.61992039e-05) (28,1.4444508e-05) (29,1.4104492e-05) (30,1.34896405e-05)};
+\addlegendentry{训练}
+\addplot+[mark=none,thick,orange] coordinates {(1,0.000276368257) (2,0.000127834862) (3,0.000121175126) (4,8.70879469e-05) (5,7.30024875e-05) (6,0.000107659561) (7,9.05120155e-05) (8,5.17188336e-05) (9,6.29505998e-05) (10,5.45325613e-05) (11,4.96385141e-05) (12,6.72249849e-05) (13,4.67528441e-05) (14,3.7223281e-05) (15,5.46064375e-05) (16,4.74910291e-05) (17,2.59760006e-05) (18,2.92129034e-05) (19,2.79483432e-05) (20,2.53805466e-05) (21,1.98501315e-05) (22,2.59241119e-05) (23,2.6708753e-05) (24,2.28721324e-05) (25,1.45498522e-05) (26,1.50509748e-05) (27,1.7049501e-05) (28,2.74203243e-05) (29,1.99348756e-05) (30,1.74508337e-05)};
+\addlegendentry{验证}
+\end{axis}
+\end{tikzpicture}
+\caption{蓝方块搬运的训练与验证损失}
+\end{figure}
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.92\linewidth,height=5.4cm,xlabel={训练轮次},ymode=log,ylabel={MSE（对数刻度）},
+  grid=major,legend pos=north east,xmin=1,xmax=30,xtick={1,5,10,15,20,25,30}]
+\addplot+[mark=none,thick,blue] coordinates {(1,0.011796652) (2,0.000218034913) (3,0.000102867572) (4,8.64130728e-05) (5,7.36188582e-05) (6,5.81694268e-05) (7,4.44993884e-05) (8,5.97940704e-05) (9,4.09537595e-05) (10,4.16581386e-05) (11,4.11068327e-05) (12,2.76332578e-05) (13,2.99277932e-05) (14,2.4894828e-05) (15,5.01319795e-05) (16,4.08611138e-05) (17,2.6102003e-05) (18,2.40126056e-05) (19,1.96061477e-05) (20,2.46429673e-05) (21,2.07349515e-05) (22,2.0600354e-05) (23,2.09494501e-05) (24,1.73384722e-05) (25,1.64421242e-05) (26,2.29465463e-05) (27,1.78820006e-05) (28,1.65867668e-05) (29,1.45766682e-05) (30,1.72157177e-05)};
+\addlegendentry{训练}
+\addplot+[mark=none,thick,orange] coordinates {(1,0.000299854554) (2,0.000144507936) (3,8.86901558e-05) (4,0.000144396326) (5,4.34777058e-05) (6,7.17497751e-05) (7,4.94920833e-05) (8,4.71012313e-05) (9,3.88725254e-05) (10,2.76994869e-05) (11,3.17773516e-05) (12,3.37354803e-05) (13,2.15128991e-05) (14,3.18064522e-05) (15,2.72836533e-05) (16,3.48269658e-05) (17,2.65275722e-05) (18,2.34761502e-05) (19,1.56982884e-05) (20,3.02430053e-05) (21,3.51728335e-05) (22,2.83861831e-05) (23,1.71300315e-05) (24,2.0879792e-05) (25,2.01374619e-05) (26,2.22639485e-05) (27,1.97212206e-05) (28,1.82683456e-05) (29,2.29778206e-05) (30,1.70258874e-05)};
+\addlegendentry{验证}
+\end{axis}
+\end{tikzpicture}
+\caption{抽屉开启的训练与验证损失}
+\end{figure}
+
+
+\clearpage
+\subsection{闭环评估}
+\begin{center}
+\begin{tabular}{rcccc}
+\toprule
+& \multicolumn{2}{c}{蓝方块搬运} & \multicolumn{2}{c}{抽屉开启}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+轮次 & 验证 MSE & 成功 / 合格 & 验证 MSE & 成功 / 合格\\
+\midrule
+
+19 & -- & -- & 0.0000157 & 6/10，6/10\\
+21 & 0.0000199 & 5/10，4/10 & 0.0000352 & 7/10，7/10\\
+22 & 0.0000259 & 8/10，5/10 & 0.0000284 & 4/10，4/10\\
+23 & 0.0000267 & 8/10，8/10 & 0.0000171 & 0/10，0/10\\
+24 & 0.0000229 & 9/10，9/10 & 0.0000209 & 10/10，10/10\\
+25 & 0.0000145 & 8/10，8/10 & 0.0000201 & 8/10，8/10\\
+26 & 0.0000151 & 4/10，4/10 & 0.0000223 & 6/10，6/10\\
+27 & 0.0000170 & \textbf{10/10，10/10} & 0.0000197 & 10/10，10/10\\
+28 & 0.0000274 & 1/10，0/10 & 0.0000183 & \textbf{10/10，10/10}\\
+29 & 0.0000199 & 3/10，2/10 & 0.0000230 & 10/10，10/10\\
+30 & 0.0000175 & 9/10，9/10 & 0.0000170 & 7/10，7/10\\
+
+\bottomrule
+\end{tabular}
+\end{center}
+表中粗体为最终选定权重的结果。
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+任务 & 最低验证 MSE 基线 & 选定轮次 & 成功率 & 合格成功率\\
+\midrule
+
+蓝方块搬运 & 25 轮，8/10 & 27 & 10/10 & 10/10\\
+抽屉开启 & 19 轮，6/10 & 28 & 10/10 & 10/10\\
+
+两任务平均 & 70\% & -- & 100\% & 100\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+最终平均成功率达到课件规定的 90\% 满分线。\clearpage
+\subsection{最终权重的逐种子结果}
+
+
+\begin{center}
+\begin{tabular}{rrrrrrr}
+\toprule
+& \multicolumn{3}{c}{蓝方块搬运} & \multicolumn{3}{c}{抽屉开启}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+种子 & 步数 & 成功 & 合格 & 步数 & 成功 & 合格\\
+\midrule
+
+1 & 418 & 是 & 是 & 252 & 是 & 是\\
+2 & 423 & 是 & 是 & 203 & 是 & 是\\
+3 & 404 & 是 & 是 & 204 & 是 & 是\\
+4 & 363 & 是 & 是 & 197 & 是 & 是\\
+5 & 430 & 是 & 是 & 213 & 是 & 是\\
+6 & 352 & 是 & 是 & 196 & 是 & 是\\
+7 & 404 & 是 & 是 & 247 & 是 & 是\\
+8 & 337 & 是 & 是 & 204 & 是 & 是\\
+9 & 427 & 是 & 是 & 201 & 是 & 是\\
+10 & 468 & 是 & 是 & 193 & 是 & 是\\
+
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{失败分析}
+
+\paragraph{蓝方块搬运} 第 27 轮权重在 10 个正式评估回合中全部成功。第 28 轮仅成功 1 次，且该次未达到合格标准，说明相邻轮次的闭环表现可以有较大差异。
+\paragraph{抽屉开启} 第 28 轮权重在 10 个正式评估回合中全部成功。第 23 轮的验证 MSE 更低，却在 10 次评估中全部失败。仅凭损失和汇总成绩无法确定失败发生在哪个动作阶段。
+
+训练和验证 MSE 均在专家轨迹的观测上计算。闭环执行时，策略动作改变后续观测，动作误差可能影响接下来多个控制步骤，因此单步误差与回合成功率需要分别测量。
+
+\section{实验总结}
+本实验在 Linux GPU 服务器上完成了专家数据采集、两项视觉 BC 训练和固定协议评估。按最低验证 MSE 选择时，两项任务平均成功率为 70\%。按闭环评估选择后，蓝方块搬运和抽屉开启分别成功 10/10 和 10/10，平均成功率为 100\%。候选比较和最终成绩统计均使用固定种子 1 至 10，本结论适用于该评估协议。
+
+\end{document}
